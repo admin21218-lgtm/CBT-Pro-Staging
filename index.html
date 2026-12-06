@@ -2238,7 +2238,28 @@
      * Sanitasi HTML rich-text sebelum ditampilkan.
      * Dipakai untuk konten Tiptap, hasil impor Word, dan HTML lama.
      */
-    function formatRichText(value) {
+	 /**
+	* Validasi URL untuk atribut href/src dan branding sekolah.
+	*/
+	function safeUrl(raw, allowDataImage = false) {
+		const url = String(raw || '').trim();
+		if (!url) return '';
+		if (
+			allowDataImage &&
+			/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(url)
+		) {
+        return url;
+    }
+
+    if (/^(https?:|mailto:|tel:|\/|#)/i.test(url)) {
+        return url;
+    }
+
+    return '';
+}
+    
+	
+	function formatRichText(value) {
       if (value === null || value === undefined || value === '') return '';
       let source = String(value);
 
@@ -2268,14 +2289,6 @@
         'border-style', 'border-color', 'border-collapse', 'padding', 'margin',
         'margin-left', 'margin-right', 'min-height', 'display', 'line-height'
       ]);
-
-      function safeUrl(raw, allowDataImage = false) {
-        const url = String(raw || '').trim();
-        if (!url) return '';
-        if (allowDataImage && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(url)) return url;
-        if (/^(https?:|mailto:|tel:|\/|#)/i.test(url)) return url;
-        return '';
-      }
 
       function cleanStyle(sourceStyle) {
         const probe = document.createElement('span');
