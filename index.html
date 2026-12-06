@@ -2656,6 +2656,42 @@
         .map(url => `<p><img src=\"${escapeHtml(url)}\" alt=\"Gambar soal\" style=\"max-width:100%;height:auto;\"></p>`).join('');
       return base + images;
     }
+	
+	/**
+ * Memeriksa apakah rich-text memiliki konten yang benar-benar bermakna.
+ *
+ * Mendukung:
+ * - Teks biasa
+ * - HTML hasil editor TinyMCE
+ * - Gambar soal
+ * - Video pembelajaran
+ * - Tabel
+ *
+ * Menggunakan formatRichText() agar pemeriksaan tetap melalui
+ * proses sanitasi HTML yang sudah tersedia.
+ */
+function richTextHasMeaningfulContent(value) {
+    const html = formatRichText(value || '');
+
+    if (!html) return false;
+
+    const doc = new DOMParser().parseFromString(
+        html,
+        'text/html'
+    );
+
+    const text = (doc.body.textContent || '')
+        .replace(/\u00a0/g, ' ')
+        .trim();
+
+    return Boolean(
+        text ||
+        doc.body.querySelector(
+            'img[src], iframe[data-cbt-video], table'
+        )
+    );
+}
+
 
     function validateImportedQuestion(item, options = {}) {
       const q = item || {};
