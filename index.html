@@ -3638,7 +3638,10 @@
           const data = new Uint8Array(e.target.result);
           const workbook = XLSX.read(data, { type: 'array' });
           const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-          const jsonRows = XLSX.utils.sheet_to_json(firstSheet);
+          const jsonRows = XLSX.utils.sheet_to_json(firstSheet, {
+    raw: false,
+    defval: ''
+});
           event.target.value = '';
 
           if (!jsonRows || jsonRows.length === 0) {
@@ -3658,13 +3661,71 @@
             return;
           }
 
-          const res = await callBackend('importStudentsBatch', [STATE.token, jsonRows], 'Mengimpor ' + jsonRows.length + ' baris data siswa...');
-          if (res.success) {
-            showToast(res.message, 'success');
-            refreshTeacherData();
-          } else {
-            showToast(res.message, 'error');
-          }
+          // ==================================================
+// IMPOR SISWA BERTAHAP UNTUK MENCEGAH TIMEOUT
+// ==================================================
+
+const BATCH_SIZE = 2;
+
+let totalImported = 0;
+let totalSkipped = 0;
+
+const totalBatches = Math.ceil(jsonRows.length / BATCH_SIZE);
+
+for (
+    let offset = 0, batchNumber = 1;
+    offset < jsonRows.length;
+    offset += BATCH_SIZE, batchNumber++
+) {
+    const batch = jsonRows.slice(offset, offset + BATCH_SIZE);
+
+    const excelStart = offset + 2;
+    const excelEnd = offset + batch.length + 1;
+
+    try {
+        const res = await callBackend(
+            'importStudentsBatch',
+            [STATE.token, batch],
+            `Mengimpor batch ${batchNumber}/${totalBatches} ` +
+            `(baris Excel ${excelStart}-${excelEnd})...`
+        );
+
+        if (!res || res.success !== true) {
+            throw new Error(
+                res?.message || 'Batch impor gagal diproses.'
+            );
+        }
+
+        totalImported += Number(res.importedCount || 0);
+        totalSkipped += Number(res.skippedCount || 0);
+
+    } catch (err) {
+        throw new Error(
+            `Impor terhenti pada batch ${batchNumber}/${totalBatches}, ` +
+            `baris Excel ${excelStart}-${excelEnd}. ` +
+            `${totalImported} siswa sudah berhasil disimpan dan ` +
+            `${totalSkipped} baris dilewati. ` +
+            `Silakan periksa data sebelum mengulangi impor. ` +
+            `Detail: ${err.message}`
+        );
+    }
+}
+
+// Semua batch berhasil diproses.
+showToast(
+    `Impor selesai: ${totalImported} siswa berhasil ditambahkan, ` +
+    `${totalSkipped} baris dilewati.`,
+    'success'
+);
+
+// Perbarui tabel siswa setelah impor selesai.
+refreshTeacherData().catch(err => {
+    console.error('Refresh data setelah impor gagal:', err);
+    showToast(
+        'Impor selesai, tetapi tabel siswa belum berhasil diperbarui. Muat ulang dashboard.',
+        'warning'
+    );
+});
         } catch (err) {
           showToast('Gagal membaca file Excel: ' + err.message, 'error');
         }
